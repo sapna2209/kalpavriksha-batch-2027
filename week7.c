@@ -13,6 +13,7 @@
 #define MAX_AVERAGE 200
 #define MAX_STRIKE_RATE 500
 #define MAX_ECONOMY 36
+#define INPUT_EOF -1
 #define LINE "=======================================================================================================\n"
 
 typedef enum Role{
@@ -52,7 +53,7 @@ struct Team{
 int readLine(char buffer[]);
 int readInteger(const char *message,int min,int max);
 float readFloat(const char *message,float max);
-void readName(char name[]);
+int readName(char name[]);
 int isValidName(const char name[]);
 void copyString(char destination[],const char source[],int size);
 int stringsEqual(const char first[],const char second[]);
@@ -65,48 +66,56 @@ int findTeamByName(Team teamList[],const char name[]);
 int findTeamById(Team teamList[],int teamId);
 int playerIdExists(Team teamList[],int playerId);
 void insertPlayer(Team *team,ODIPlayer *player);
-void addPlayer(Team teamList[]);
+int addPlayer(Team teamList[]);
 void printTableHeader(void);
 void printPlayer(ODIPlayer *player);
-void displayTeamPlayers(Team teamList[]);
+int displayTeamPlayers(Team teamList[]);
 void displayTeamsByStrikeRate(Team teamList[]);
-void displayTopKPlayers(Team teamList[]);
+int displayTopKPlayers(Team teamList[]);
 ODIPlayer *mergeTwoLists(ODIPlayer *first,ODIPlayer *second);
 ODIPlayer *mergeTeams(Team teamList[],int low,int high,int role);
-void displayPlayersByRole(Team teamList[]);
+int displayPlayersByRole(Team teamList[]);
 void freeAll(Team teamList[]);
 int showMenu(void);
 
 int main(void){
     Team teamList[TEAM_COUNT];
-    int choice;
+    int choice,status=0;
 
     initializeTeams(teamList);
     initializePlayers(teamList);
 
     do{
         choice=showMenu();
+        status=0;
         switch(choice){
             case 1:
-                addPlayer(teamList);
+                status=addPlayer(teamList);
                 break;
             case 2:
-                displayTeamPlayers(teamList);
+                status=displayTeamPlayers(teamList);
                 break;
             case 3:
                 displayTeamsByStrikeRate(teamList);
                 break;
             case 4:
-                displayTopKPlayers(teamList);
+                status=displayTopKPlayers(teamList);
                 break;
             case 5:
-                displayPlayersByRole(teamList);
+                status=displayPlayersByRole(teamList);
                 break;
             case 6:
                 printf("Exiting program.\n");
                 break;
+            case INPUT_EOF:
+                status=INPUT_EOF;
+                break;
         }
-    }while(choice!=6);
+    }while(choice!=6&&status!=INPUT_EOF);
+
+    if(status==INPUT_EOF){
+        printf("\nInput ended. Exiting program.\n");
+    }
 
     freeAll(teamList);
     return 0;
@@ -133,8 +142,7 @@ int readLine(char buffer[]){
     buffer[0]='\0';
     result=scanf("%100[^\n]%c",buffer,&next);
     if(result==EOF){
-        printf("\nInput ended. Exiting program.\n");
-        exit(0);
+        return INPUT_EOF;
     }
     if(result==0){
         result=scanf("%c",&next);
@@ -155,6 +163,9 @@ int readInteger(const char *message,int min,int max){
         printf("%s",message);
         number=0;
         valid=readLine(buffer);
+        if(valid==INPUT_EOF){
+            return INPUT_EOF;
+        }
         if(buffer[0]=='\0'){
             valid=0;
         }
@@ -187,6 +198,9 @@ float readFloat(const char *message,float max){
         digits=0;
         pointSeen=0;
         valid=readLine(buffer);
+        if(valid==INPUT_EOF){
+            return INPUT_EOF;
+        }
         for(i=0;valid&&buffer[i]!='\0';i++){
             if(buffer[i]>='0'&&buffer[i]<='9'){
                 digits++;
@@ -212,27 +226,43 @@ float readFloat(const char *message,float max){
     }
 }
 
-void readName(char name[]){
+int readName(char name[]){
     char buffer[BUFFER_SIZE];
+    int valid;
 
     while(1){
         printf("Name: ");
-        if(readLine(buffer)&&isValidName(buffer)){
-            copyString(name,buffer,NAME_LENGTH);
-            return;
+        valid=readLine(buffer);
+        if(valid==INPUT_EOF){
+            return INPUT_EOF;
         }
-        printf("Invalid name. Use 1 to 50 characters: letters, spaces, '.' and '-' only.\n");
+        if(valid&&isValidName(buffer)){
+            copyString(name,buffer,NAME_LENGTH);
+            return 1;
+        }
+        printf("Invalid name. Use 1 to 50 characters, start with a letter, and use '.', '-' and single spaces only between letters.\n");
     }
 }
 
 int isValidName(const char name[]){
-    int i;
+    int i,previousLetter,nextLetter;
 
     for(i=0;name[i]!='\0';i++){
         if((name[i]>='a'&&name[i]<='z')||(name[i]>='A'&&name[i]<='Z')){
             continue;
         }
-        if(i>0&&(name[i]==' '||name[i]=='.'||name[i]=='-')){
+        if(i==0){
+            return 0;
+        }
+        previousLetter=(name[i-1]>='a'&&name[i-1]<='z')||(name[i-1]>='A'&&name[i-1]<='Z');
+        nextLetter=(name[i+1]>='a'&&name[i+1]<='z')||(name[i+1]>='A'&&name[i+1]<='Z');
+        if(name[i]=='.'&&previousLetter){
+            continue;
+        }
+        if(name[i]=='-'&&previousLetter&&nextLetter){
+            continue;
+        }
+        if(name[i]==' '&&(previousLetter||name[i-1]=='.')&&nextLetter){
             continue;
         }
         return 0;
@@ -358,6 +388,312 @@ int findTeamById(Team teamList[],int teamId){
             return mid;
         }
         if(teamList[mid].teamId<teamId){
+            low=mid+1;
+        }else{
+            high=mid-1;
+        }
+    }
+    return -1;
+}
+
+int playerIdExists(Team teamList[],int playerId){
+    int i,j;
+    ODIPlayer *temp;
+
+    for(i=0;i<TEAM_COUNT;i++){
+        for(j=0;j<ROLE_COUNT;j++){
+            temp=teamList[i].heads[j];
+            while(temp!=NULL){
+                if(temp->playerId==playerId){
+                    return 1;
+                }
+                temp=temp->next;
+            }
+        }
+    }
+    return 0;
+}
+
+void insertPlayer(Team *team,ODIPlayer *player){
+    int roleIndex=player->role-1;
+    ODIPlayer *temp=team->heads[roleIndex];
+
+    if(temp==NULL||player->performanceIndex>temp->performanceIndex){
+        player->next=temp;
+        team->heads[roleIndex]=player;
+    }else{
+        while(temp->next!=NULL&&temp->next->performanceIndex>=player->performanceIndex){
+            temp=temp->next;
+        }
+        player->next=temp->next;
+        temp->next=player;
+    }
+
+    team->totalPlayers++;
+    if(player->role==BATSMAN||player->role==ALL_ROUNDER){
+        team->strikeRateSum+=player->strikeRate;
+        team->battingCount++;
+        team->averageBattingStrikeRate=team->strikeRateSum/team->battingCount;
+    }
+}
+
+int addPlayer(Team teamList[]){
+    int teamId,index,roleInput;
+    ODIPlayer *newPlayer;
+
+    teamId=readInteger("Enter Team ID to add player: ",1,TEAM_COUNT);
+    if(teamId==INPUT_EOF){
+        return INPUT_EOF;
+    }
+    index=findTeamById(teamList,teamId);
+    if(index==-1){
+        printf("Team not found.\n");
+        return 0;
+    }
+    if(teamList[index].totalPlayers>=MAX_PLAYERS){
+        printf("Team %s already has %d players. Cannot add more.\n",teamList[index].name,MAX_PLAYERS);
+        return 0;
+    }
+
+    newPlayer=(ODIPlayer *)malloc(sizeof(ODIPlayer));
+    if(newPlayer==NULL){
+        printf("Memory allocation failed.\n");
+        return 0;
+    }
+
+    printf("Enter Player Details:\n");
+    newPlayer->playerId=readInteger("Player ID: ",1,MAX_ID);
+    while(newPlayer->playerId!=INPUT_EOF&&playerIdExists(teamList,newPlayer->playerId)){
+        printf("Player ID already exists. Enter a different ID.\n");
+        newPlayer->playerId=readInteger("Player ID: ",1,MAX_ID);
+    }
+    if(newPlayer->playerId==INPUT_EOF){
+        free(newPlayer);
+        return INPUT_EOF;
+    }
+    if(readName(newPlayer->name)==INPUT_EOF){
+        free(newPlayer);
+        return INPUT_EOF;
+    }
+    roleInput=readInteger("Role (1-Batsman, 2-Bowler, 3-All-rounder): ",BATSMAN,ALL_ROUNDER);
+    if(roleInput==INPUT_EOF){
+        free(newPlayer);
+        return INPUT_EOF;
+    }
+    newPlayer->role=(Role)roleInput;
+    newPlayer->totalRuns=readInteger("Total Runs: ",0,MAX_RUNS);
+    if(newPlayer->totalRuns==INPUT_EOF){
+        free(newPlayer);
+        return INPUT_EOF;
+    }
+    newPlayer->battingAverage=readFloat("Batting Average: ",MAX_AVERAGE);
+    if(newPlayer->battingAverage<0){
+        free(newPlayer);
+        return INPUT_EOF;
+    }
+    newPlayer->strikeRate=readFloat("Strike Rate: ",MAX_STRIKE_RATE);
+    if(newPlayer->strikeRate<0){
+        free(newPlayer);
+        return INPUT_EOF;
+    }
+    newPlayer->wickets=readInteger("Wickets: ",0,MAX_WICKETS);
+    if(newPlayer->wickets==INPUT_EOF){
+        free(newPlayer);
+        return INPUT_EOF;
+    }
+    newPlayer->economyRate=readFloat("Economy Rate: ",MAX_ECONOMY);
+    if(newPlayer->economyRate<0){
+        free(newPlayer);
+        return INPUT_EOF;
+    }
+    copyString(newPlayer->teamName,teamList[index].name,NAME_LENGTH);
+    newPlayer->performanceIndex=calculatePerformanceIndex(newPlayer);
+    insertPlayer(&teamList[index],newPlayer);
+
+    printf("Player added successfully to Team %s!\n",teamList[index].name);
+    return 0;
+}
+
+void printTableHeader(void){
+    printf(LINE);
+    printf("%-6s %-22s %-13s %-12s %-7s %-7s %-7s %-6s %-6s %-8s\n","ID","Name","Team","Role","Runs","Avg","SR","Wkts","ER","Perf.Idx");
+    printf(LINE);
+}
+
+void printPlayer(ODIPlayer *player){
+    printf("%-6d %-22s %-13s %-12s %-7d %-7.1f %-7.1f %-6d %-6.1f %-8.2f\n",player->playerId,player->name,
+           player->teamName,getRoleName(player->role),player->totalRuns,player->battingAverage,
+           player->strikeRate,player->wickets,player->economyRate,player->performanceIndex);
+}
+
+int displayTeamPlayers(Team teamList[]){
+    int teamId,index,i;
+    ODIPlayer *temp;
+
+    teamId=readInteger("Enter Team ID: ",1,TEAM_COUNT);
+    if(teamId==INPUT_EOF){
+        return INPUT_EOF;
+    }
+    index=findTeamById(teamList,teamId);
+    if(index==-1){
+        printf("Team not found.\n");
+        return 0;
+    }
+
+    printf("Players of Team %s:\n",teamList[index].name);
+    printTableHeader();
+    for(i=0;i<ROLE_COUNT;i++){
+        temp=teamList[index].heads[i];
+        while(temp!=NULL){
+            printPlayer(temp);
+            temp=temp->next;
+        }
+    }
+    printf(LINE);
+    printf("Total Players: %d\n",teamList[index].totalPlayers);
+    printf("Average Batting Strike Rate: %.2f\n",teamList[index].averageBattingStrikeRate);
+    return 0;
+}
+
+void displayTeamsByStrikeRate(Team teamList[]){
+    Team *sorted[TEAM_COUNT],*swap;
+    int i,j;
+
+    for(i=0;i<TEAM_COUNT;i++){
+        sorted[i]=&teamList[i];
+    }
+    for(i=0;i<TEAM_COUNT-1;i++){
+        for(j=0;j<TEAM_COUNT-i-1;j++){
+            if(sorted[j]->averageBattingStrikeRate<sorted[j+1]->averageBattingStrikeRate){
+                swap=sorted[j];
+                sorted[j]=sorted[j+1];
+                sorted[j+1]=swap;
+            }
+        }
+    }
+
+    printf("Teams Sorted by Average Batting Strike Rate\n");
+    printf("==========================================================\n");
+    printf("%-5s %-20s %-12s %-12s\n","ID","Team Name","Avg Bat SR","Total Players");
+    printf("==========================================================\n");
+    for(i=0;i<TEAM_COUNT;i++){
+        printf("%-5d %-20s %-12.2f %-12d\n",sorted[i]->teamId,sorted[i]->name,
+               sorted[i]->averageBattingStrikeRate,sorted[i]->totalPlayers);
+    }
+    printf("==========================================================\n");
+}
+
+int displayTopKPlayers(Team teamList[]){
+    int teamId,index,k,roleInput,shown=0;
+    Role role;
+    ODIPlayer *temp;
+
+    teamId=readInteger("Enter Team ID: ",1,TEAM_COUNT);
+    if(teamId==INPUT_EOF){
+        return INPUT_EOF;
+    }
+    index=findTeamById(teamList,teamId);
+    if(index==-1){
+        printf("Team not found.\n");
+        return 0;
+    }
+    roleInput=readInteger("Enter Role (1-Batsman, 2-Bowler, 3-All-rounder): ",BATSMAN,ALL_ROUNDER);
+    if(roleInput==INPUT_EOF){
+        return INPUT_EOF;
+    }
+    role=(Role)roleInput;
+    k=readInteger("Enter number of players: ",1,MAX_PLAYERS);
+    if(k==INPUT_EOF){
+        return INPUT_EOF;
+    }
+
+    temp=teamList[index].heads[role-1];
+    if(temp==NULL){
+        printf("No %s found in Team %s.\n",getRoleName(role),teamList[index].name);
+        return 0;
+    }
+
+    if(role==BATSMAN){
+        printf("Top %d Batsmen of Team %s:\n",k,teamList[index].name);
+    }else if(role==BOWLER){
+        printf("Top %d Bowlers of Team %s:\n",k,teamList[index].name);
+    }else{
+        printf("Top %d All-rounders of Team %s:\n",k,teamList[index].name);
+    }
+    printTableHeader();
+    while(temp!=NULL&&shown<k){
+        printPlayer(temp);
+        temp=temp->next;
+        shown++;
+    }
+    printf(LINE);
+    if(shown<k){
+        printf("Only %d %s(s) available in this team.\n",shown,getRoleName(role));
+    }
+    return 0;
+}
+
+ODIPlayer *mergeTwoLists(ODIPlayer *first,ODIPlayer *second){
+    if(first==NULL){
+        return second;
+    }
+    if(second==NULL){
+        return first;
+    }
+    if(first->performanceIndex>=second->performanceIndex){
+        first->mergeNext=mergeTwoLists(first->mergeNext,second);
+        return first;
+    }
+    second->mergeNext=mergeTwoLists(first,second->mergeNext);
+    return second;
+}
+
+ODIPlayer *mergeTeams(Team teamList[],int low,int high,int role){
+    int mid;
+
+    if(low==high){
+        return teamList[low].heads[role-1];
+    }
+    mid=(low+high)/2;
+    return mergeTwoLists(mergeTeams(teamList,low,mid,role),mergeTeams(teamList,mid+1,high,role));
+}
+
+int displayPlayersByRole(Team teamList[]){
+    Role role;
+    int i,roleInput;
+    ODIPlayer *temp;
+
+    roleInput=readInteger("Enter Role (1-Batsman, 2-Bowler, 3-All-rounder): ",BATSMAN,ALL_ROUNDER);
+    if(roleInput==INPUT_EOF){
+        return INPUT_EOF;
+    }
+    role=(Role)roleInput;
+
+    for(i=0;i<TEAM_COUNT;i++){
+        temp=teamList[i].heads[role-1];
+        while(temp!=NULL){
+            temp->mergeNext=temp->next;
+            temp=temp->next;
+        }
+    }
+
+    temp=mergeTeams(teamList,0,TEAM_COUNT-1,role);
+    if(temp==NULL){
+        printf("No %s found in any team.\n",getRoleName(role));
+        return 0;
+    }
+
+    if(role==BATSMAN){
+        printf("Batsmen of all teams:\n");
+    }else if(role==BOWLER){
+        printf("Bowlers of all teams:\n");
+    }else{
+        printf("All-rounders of all teams:\n");
+    }
+    printTableHeader();
+    while(temp!=NULL){
+        printPlayer(temp);
+        temp=temp->mergeNext;d){
             low=mid+1;
         }else{
             high=mid-1;
