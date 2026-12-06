@@ -34,8 +34,9 @@ struct LRUCache{
 };
 
 int isWhitespace(int ch);
+int skipBlanks(void);
 int readInteger(int *number);
-int readWord(char *word,int limit);
+int readWord(char *word,int limit,int sameLine);
 int isSameString(char *first,char *second);
 void copyString(char *destination,char *source);
 int hashFunction(int key);
@@ -63,12 +64,23 @@ int isWhitespace(int ch){
     return ch==' '||ch=='\n'||ch=='\t'||ch=='\r';
 }
 
+int skipBlanks(void){
+    int ch=getchar();
+    while(ch==' '||ch=='\t'||ch=='\r'){
+        ch=getchar();
+    }
+    return ch;
+}
+
 int readInteger(int *number){
     int ch,sign=1,digits=0,valid=1;
     *number=0;
-    ch=getchar();
-    while(isWhitespace(ch)){
-        ch=getchar();
+    ch=skipBlanks();
+    if(ch=='\n'||ch==EOF){
+        if(ch=='\n'){
+            ungetc(ch,stdin);
+        }
+        return 0;
     }
     if(ch=='-'){
         sign=-1;
@@ -90,17 +102,30 @@ int readInteger(int *number){
             ch=getchar();
         }
     }
+    if(ch!=EOF){
+        ungetc(ch,stdin);
+    }
     *number=*number*sign;
     return valid&&digits>0;
 }
 
-int readWord(char *word,int limit){
+int readWord(char *word,int limit,int sameLine){
     int i=0,ch,tooLong=0;
-    ch=getchar();
-    while(isWhitespace(ch)){
+    if(sameLine){
+        ch=skipBlanks();
+    }
+    else{
         ch=getchar();
+        while(isWhitespace(ch)){
+            ch=getchar();
+        }
     }
     if(ch==EOF){
+        return 0;
+    }
+    if(ch=='\n'){
+        ungetc(ch,stdin);
+        word[0]='\0';
         return 0;
     }
     while(ch!=EOF&&!isWhitespace(ch)){
@@ -111,6 +136,9 @@ int readWord(char *word,int limit){
             tooLong=1;
         }
         ch=getchar();
+    }
+    if(ch!=EOF){
+        ungetc(ch,stdin);
     }
     word[i]='\0';
     if(tooLong){
@@ -315,9 +343,9 @@ void freeCache(LRUCache *cache){
 
 void processCommands(LRUCache **cache){
     char command[MAX_COMMAND],data[MAX_DATA],*value;
-    int key,capacity,status,keyStatus,dataStatus;
+    int key,capacity,status,keyStatus,dataStatus,ch;
     LRUCache *newCache;
-    status=readWord(command,MAX_COMMAND);
+    status=readWord(command,MAX_COMMAND,0);
     while(status!=0){
         if(status==-1){
             printf("Invalid command\n");
@@ -342,7 +370,7 @@ void processCommands(LRUCache **cache){
         }
         else if(isSameString(command,"put")){
             keyStatus=readInteger(&key);
-            dataStatus=readWord(data,MAX_DATA);
+            dataStatus=readWord(data,MAX_DATA,1);
             if(!keyStatus||dataStatus!=1){
                 printf("Invalid input\n");
             }
@@ -373,6 +401,10 @@ void processCommands(LRUCache **cache){
         else{
             printf("Invalid command\n");
         }
-        status=readWord(command,MAX_COMMAND);
+        ch=getchar();
+        while(ch!='\n'&&ch!=EOF){
+            ch=getchar();
+        }
+        status=readWord(command,MAX_COMMAND,0);
     }
 }
